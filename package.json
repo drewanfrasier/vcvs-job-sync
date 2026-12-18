@@ -1,0 +1,16 @@
+{
+  "name": "vcvs-job-sync",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hourly sync of VCVS ADP job postings into the Google Sheet that feeds the Duda careers pages",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node test/sync.test.js"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0",
+    "googleapis": "^191.0.0"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "crons": [
+    { "path": "/api/sync-jobs", "schedule": "0 * * * *" }
+  ],
+  "functions": {
+    "api/sync-jobs.js": { "maxDuration": 60 }
+  }
+}
