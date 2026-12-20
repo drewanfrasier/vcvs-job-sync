@@ -137,5 +137,62 @@ const rowsOf = (t) => { const [h, ...r] = t; return r.filter((x) => x.some((c) =
     assert.strictEqual(res.code, 401);
     console.log('ok 7 secret required');
   }
+  // 8. Recruiting-priority order: ER overnight, ER day/swing, Internal Medicine,
+  //    Criticalist, Cardiology, Ophthalmology; then the other group in ADP order.
+  {
+    const sheets = fakeSheets(sheetFixture);
+    await runSync({ config, sheets, fetchImpl: fakeAdp() });
+    const out = rowsOf(sheets.state.table);
+    assert.deepStrictEqual(out.map((x) => x.id), [
+      '11825', // Emergency Veterinarian – Overnight
+      '21149', // Emergency Veterinarian – Day & Swing Shifts
+      '14440', // Veterinary Internist
+      '21400', // Veterinary Criticalist
+      '14090', // Veterinary Cardiologist
+      '14421', // Veterinary Ophthalmologist
+      '20514', '18887', '17743', '11802', // Technicians & Clinical Leadership, ADP order
+    ]);
+    assert.deepStrictEqual(out.map((x) => x.priority_order), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    console.log('ok 8 recruiting-priority order');
+  }
+  // 9. Ranking rules for titles they may post later.
+  {
+    const { recruitingRank } = require('../lib/priority');
+    const V = 'Veterinarians';
+    const cases = [
+      ['Overnight Emergency Veterinarian', 1], ['Emergency Veterinarian - Swing Shift', 2],
+      ['Relief Emergency Veterinarian', 3], ['Internal Medicine Specialist (DACVIM-SAIM)', 4],
+      ['Critical Care Veterinarian', 5], ['Board-Certified Cardiologist', 6], ['Ophthalmologist', 7],
+      ['Veterinary Surgeon', 8],
+    ];
+    for (const [title, rank] of cases) assert.strictEqual(recruitingRank({ title, category: V }), rank, title);
+    assert.strictEqual(recruitingRank({ title: 'Overnight Veterinary Emergency Care Technician', category: 'Technicians & Clinical Leadership' }), 9);
+    console.log('ok 9 ranking rules');
+  }
+  // 10. Duda refresh: called after the write when configured; a failure doesn't fail the sync.
+  {
+    const calls = [];
+    const adpFetch = fakeAdp();
+    const withDuda = (status) => async (url, opts) => {
+      if (url.startsWith('https://api.duda.co/')) { calls.push({ url, opts }); return { ok: status < 400, status, text: async () => 'nope' }; }
+      return adpFetch(url, opts);
+    };
+    const dudaConfig = { ...config, duda: { user: 'u', pass: 'p', siteName: 'site123', collectionName: 'Jobs Sheet' } };
+    let sheets = fakeSheets(sheetFixture);
+    let r = await runSync({ config: dudaConfig, sheets, fetchImpl: withDuda(204) });
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0].url, 'https://api.duda.co/api/sites/multiscreen/site123/collection/Jobs%20Sheet/revalidate');
+    assert.strictEqual(calls[0].opts.method, 'POST');
+    assert.strictEqual(calls[0].opts.headers.Authorization, 'Basic ' + Buffer.from('u:p').toString('base64'));
+    assert.strictEqual(r.duda.status, 204);
+    sheets = fakeSheets(sheetFixture);
+    r = await runSync({ config: dudaConfig, sheets, fetchImpl: withDuda(500) });
+    assert.strictEqual(r.ok, true); assert.strictEqual(sheets.state.writes.length, 1); assert.match(r.duda.error, /500/);
+    r = await runSync({ config, sheets: fakeSheets(sheetFixture), fetchImpl: adpFetch });
+    assert.strictEqual(r.duda.skipped, true);
+    r = await runSync({ config: dudaConfig, sheets: fakeSheets(sheetFixture), fetchImpl: withDuda(204), dryRun: true });
+    assert.strictEqual(calls.length, 2, 'dry run does not call Duda');
+    console.log('ok 10 Duda refresh');
+  }
   console.log('All tests passed');
 })().catch((e) => { console.error(e); process.exit(1); });
