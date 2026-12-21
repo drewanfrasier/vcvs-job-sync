@@ -169,30 +169,5 @@ const rowsOf = (t) => { const [h, ...r] = t; return r.filter((x) => x.some((c) =
     assert.strictEqual(recruitingRank({ title: 'Overnight Veterinary Emergency Care Technician', category: 'Technicians & Clinical Leadership' }), 9);
     console.log('ok 9 ranking rules');
   }
-  // 10. Duda refresh: called after the write when configured; a failure doesn't fail the sync.
-  {
-    const calls = [];
-    const adpFetch = fakeAdp();
-    const withDuda = (status) => async (url, opts) => {
-      if (url.startsWith('https://api.duda.co/')) { calls.push({ url, opts }); return { ok: status < 400, status, text: async () => 'nope' }; }
-      return adpFetch(url, opts);
-    };
-    const dudaConfig = { ...config, duda: { user: 'u', pass: 'p', siteName: 'site123', collectionName: 'Jobs Sheet' } };
-    let sheets = fakeSheets(sheetFixture);
-    let r = await runSync({ config: dudaConfig, sheets, fetchImpl: withDuda(204) });
-    assert.strictEqual(calls.length, 1);
-    assert.strictEqual(calls[0].url, 'https://api.duda.co/api/sites/multiscreen/site123/collection/Jobs%20Sheet/revalidate');
-    assert.strictEqual(calls[0].opts.method, 'POST');
-    assert.strictEqual(calls[0].opts.headers.Authorization, 'Basic ' + Buffer.from('u:p').toString('base64'));
-    assert.strictEqual(r.duda.status, 204);
-    sheets = fakeSheets(sheetFixture);
-    r = await runSync({ config: dudaConfig, sheets, fetchImpl: withDuda(500) });
-    assert.strictEqual(r.ok, true); assert.strictEqual(sheets.state.writes.length, 1); assert.match(r.duda.error, /500/);
-    r = await runSync({ config, sheets: fakeSheets(sheetFixture), fetchImpl: adpFetch });
-    assert.strictEqual(r.duda.skipped, true);
-    r = await runSync({ config: dudaConfig, sheets: fakeSheets(sheetFixture), fetchImpl: withDuda(204), dryRun: true });
-    assert.strictEqual(calls.length, 2, 'dry run does not call Duda');
-    console.log('ok 10 Duda refresh');
-  }
   console.log('All tests passed');
 })().catch((e) => { console.error(e); process.exit(1); });

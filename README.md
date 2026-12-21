@@ -13,8 +13,6 @@ Every hour, this Vercel function reads Violet Crown Veterinary Specialists' open
    - jobs closed in ADP are removed (their rows are blanked).
    - Any column the script doesn't produce (for example a `manual_note` column) keeps its value for that job.
 
-5. Optionally asks Duda to re-read the sheet right away (see "Duda refresh"). If that call fails, the sheet update still stands.
-
 Running it twice in a row gives the same result, so a missed or repeated hourly run is harmless.
 
 ## Row order
@@ -30,18 +28,9 @@ Within each step, ties keep ADP's order. The matching rules are in `lib/priority
 
 `vercel.json` runs the sync every hour on the hour (`0 * * * *`, UTC). The Vercel Pro plan allows this (cron jobs can run as often as once a minute on Pro). If you ever need to slow it down, change the schedule to `0 */6 * * *` (every 6 hours) and redeploy.
 
-## Duda refresh
+## How Duda picks up changes
 
-Duda doesn't read the Google Sheet live. It caches external collection data and refreshes it on its own schedule (up to about 2 hours), and the editor has no setting to change that. To make the site follow the hourly sync, the function can call Duda's "refresh collection" API after each write. This needs Duda API credentials, which come with Duda plans that include API access. Set all four variables below to turn it on; leave them out to skip it.
-
-| Name | Value |
-|---|---|
-| `DUDA_API_USER` | Duda API username |
-| `DUDA_API_PASS` | Duda API password |
-| `DUDA_SITE_NAME` | the site's ID in Duda (the site name used by the API, not the domain) |
-| `DUDA_COLLECTION_NAME` | the collection's name exactly as shown under Content → Collections |
-
-The function's response shows the result under `duda`. If Duda rejects the call (for example, if its refresh endpoint doesn't support Google Sheets collections), you'll see the error there and in the logs, and Duda falls back to its own refresh schedule.
+Duda reads the sheet through its native Google Sheets collection (Content → Collections). It doesn't read the sheet live: it caches the data and refreshes it on its own schedule, which can take up to about 2 hours. So a change in ADP shows on the site within roughly 1 to 3 hours: up to an hour for this sync, then Duda's own refresh.
 
 ## Set up on the Vercel Pro plan
 
@@ -79,7 +68,7 @@ If your organization blocks key downloads ("Disable service account key creation
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | the entire contents of the downloaded key file |
 | `CRON_SECRET` | a random string of letters and numbers, 16+ characters (no spaces) |
 
-Optional: the four `DUDA_…` variables (see "Duda refresh"). Only if something changes: `SHEET_TAB` (default `jobs`), `DUDA_BASE_URL` (default `https://www.violetcrownvet.com/careers/`), `COMPANY_NAME`, `ADP_CCID`.
+Only if something changes: `SHEET_TAB` (default `jobs`), `DUDA_BASE_URL` (default `https://www.violetcrownvet.com/careers/`), `COMPANY_NAME`, `ADP_CCID`.
 
 5. Click **Deploy**.
 
@@ -114,7 +103,7 @@ In the Vercel project: **Observability → Schedules → Cron Jobs**. You should
 | `The caller does not have permission` / 403 from Google | The sheet isn't shared with the service account email as Editor. |
 | `Unable to parse range: 'jobs'!…` | The tab isn't named `jobs`. Rename it, or set `SHEET_TAB`. |
 | `ADP returned …` / `zero jobs` | ADP was down or changed. The sheet was left unchanged; the next hour will retry. If it keeps happening, check the ADP careers page. |
-| Job pages look stale | Check the Cron Jobs logs (Vercel does not retry failed runs), then the `duda` part of the response. Without the Duda refresh, Duda can take up to about 2 hours to show sheet changes. |
+| Job pages look stale | Check the Cron Jobs logs (Vercel does not retry failed runs). If the sheet is current, wait for Duda's own refresh (up to about 2 hours). |
 
 ## Columns
 
@@ -141,7 +130,6 @@ Team rules: never rename headers, never hand-edit script columns. For hand edits
 - `lib/build.js`: turns one ADP job into one sheet row
 - `lib/categorize.js`: Veterinarians vs Technicians & Clinical Leadership
 - `lib/priority.js`: recruiting-priority order
-- `lib/duda.js`: optional Duda collection refresh
 - `lib/sheets.js`: reads and writes the sheet
 - `lib/sync.js`: ties it together
 - `vercel.json`: hourly schedule
